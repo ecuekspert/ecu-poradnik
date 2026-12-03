@@ -1,0 +1,43 @@
+name: Zbuduj APK
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'android/**', 'start.html', '.github/workflows/android.yml' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Klucz podpisu aplikacji
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "BRAK SEKRETU KEYSTORE_B64"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > android/app/ecu.keystore
+      - name: Ekran licencji do aplikacji
+        run: cp start.html android/app/src/main/assets/start.html
+      - name: Buduj
+        run: cd android && gradle assembleRelease --no-daemon
+      - name: Nazwij plik
+        run: cp android/app/build/outputs/apk/release/app-release.apk ECU-Ekspert-Poradnik.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ECU-Ekspert-Poradnik-APK
+          path: ECU-Ekspert-Poradnik.apk
+      - name: Opublikuj w Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Poradnik na Androida (kompilacja ${{ github.run_number }})
+          files: ECU-Ekspert-Poradnik.apk
+          make_latest: true
