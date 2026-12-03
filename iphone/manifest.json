@@ -1,0 +1,21 @@
+{
+ "name": "ECU EKSPERT – Poradnik",
+ "short_name": "ECU Poradnik",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#0f1216",
+ "theme_color": "#0f1216",
+ "icons": [
+  {
+   "src": "ikona.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  },
+  {
+   "src": "ikona512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
