@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECU EKSPERT – Poradnik elektryka samochodowego</title>
+<style>
+body{margin:0;background:#0f1216;color:#e8edf2;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.box{width:min(440px,calc(100vw - 32px));background:#161b21;border:1px solid #2a3440;border-radius:16px;padding:22px;box-shadow:0 10px 30px #0008}
+h1{margin:0 0 4px;font-size:20px}h1 span{color:#ffb300}
+.sub{color:#93a1b0;font-size:13px;margin-bottom:16px}
+label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}
+input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #6b5a1e;background:#0b0f13;color:#fff;font-size:18px;letter-spacing:.08em;text-transform:uppercase;font-family:ui-monospace,Consolas,monospace}
+button{margin-top:14px;width:100%;padding:12px;border:0;border-radius:10px;background:#ffb300;color:#111;font-weight:800;font-size:15px;cursor:pointer}
+button.sec{background:#2b3644;color:#e8edf2}
+.msg{margin-top:12px;font-size:14px;line-height:1.4}.err{color:#ff8a80}.ok{color:#9be27a}
+.dev{margin-top:16px;font-size:12px;color:#93a1b0;word-break:break-all}
+.spin{width:34px;height:34px;border:4px solid #2a3440;border-top-color:#ffb300;border-radius:50%;animation:s 1s linear infinite;margin:10px auto}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="box" id="box"><div class="spin"></div><div class="msg" style="text-align:center">Sprawdzanie licencji…</div></div>
+<script>
+(function(){
+ var LIC_URL="https://script.google.com/macros/s/AKfycbxFOvhL3MSTahNNrCT9IMUzedD5DteI2azUU97WX6027kFIKFdFbhED22Bsrg5sLOZ0Fw/exec";
+ var ENC_URL="https://raw.githubusercontent.com/ecuekspert/ecu-poradnik/main/poradnik.enc";
+ var box=document.getElementById("box");
+ function dev(){try{if(window.DEVICE_ID)return window.DEVICE_ID;if(window.Native&&window.Native.id)return window.Native.id()}catch(e){}return null}
+ function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+ function set(k,v){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
+ function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+ var head='<h1>ECU <span>EKSPERT</span></h1><div class="sub">Poradnik elektryka samochodowego · wersja licencjonowana</div>';
+ function form(msg,isErr){
+  var d=dev();
+  box.innerHTML=head+'<label for="code">Kod licencji</label><input id="code" placeholder="ECU-XXXX-XXXX-XXXX" autocomplete="off" value="'+esc(get("licCode")||"")+'"><button id="go">Aktywuj</button>'+(msg?'<div class="msg '+(isErr?"err":"ok")+'">'+esc(msg)+'</div>':'')+'<div class="dev">Kod otrzymasz od ECU Ekspert (tel. 723 514 585).<br>Identyfikator urządzenia: <b>'+esc(d||"–")+'</b></div>';
+  var go=document.getElementById("go"),inp=document.getElementById("code");
+  go.onclick=function(){var c=inp.value.trim().toUpperCase();if(!c)return;set("licCode",c);check(c)};
+  inp.onkeydown=function(e){if(e.key==="Enter")go.onclick()};
+ }
+ function wait(t){box.innerHTML=head+'<div class="spin"></div><div class="msg" style="text-align:center">'+esc(t)+'</div>'}
+ function offline(){box.innerHTML=head+'<div class="msg err">Brak połączenia z internetem. Poradnik wymaga internetu przy każdym uruchomieniu.</div><button id="rt">Spróbuj ponownie</button><button class="sec" id="ch">Zmień kod</button>';document.getElementById("rt").onclick=start;document.getElementById("ch").onclick=function(){form()}}
+ function b64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+ function check(code){
+  var d=dev();
+  if(!d){box.innerHTML=head+'<div class="msg err">Ten poradnik działa tylko w programie ECU Ekspert na Windows lub w aplikacji na Androida.</div>';return}
+  if(LIC_URL.indexOf("http")!==0){box.innerHTML=head+'<div class="msg err">Program nie ma ustawionego adresu serwera licencji.</div>';return}
+  wait("Sprawdzanie licencji…");
+  fetch(LIC_URL+"?code="+encodeURIComponent(code)+"&dev="+encodeURIComponent(d)+"&t="+Date.now(),{cache:"no-store"})
+  .then(function(r){return r.json()},function(){throw "net"})
+  .then(function(j){
+    if(!j||!j.ok){var bad=j&&/Nieprawid/.test(j.r||"");if(bad)set("licCode",null);form((j&&j.r)||"Licencja nieważna.",true);return}
+    wait("Licencja: "+j.name+" – pobieranie poradnika…");
+    return fetch(ENC_URL+"?t="+Date.now(),{cache:"no-store"}).then(function(r){if(!r.ok)throw "net";return r.text()},function(){throw "net"}).then(function(t){
+      var all=b64(t.trim()),iv=all.slice(0,12),ct=all.slice(12);
+      return crypto.subtle.importKey("raw",b64(j.key),"AES-GCM",false,["decrypt"]).then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:iv},k,ct)})
+      .then(function(buf){return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text()})
+      .then(function(html){
+        var inj='<script>window.APP=1;window.LIC='+JSON.stringify({name:j.name,exp:j.exp}).replace(/</g,"\\u003c")+';<\/script>';
+        var i=html.indexOf("</head>");html=i>=0?html.slice(0,i)+inj+html.slice(i):inj+html;
+        document.open();document.write(html);document.close();
+      });
+    });
+  })
+  .catch(function(e){
+    if(e==="net"||(e&&e.name==="TypeError")){offline();return}
+    box.innerHTML=head+'<div class="msg err">Nie udało się otworzyć poradnika ('+esc((e&&e.message)||e)+'). Spróbuj ponownie później.</div><button id="rt">Spróbuj ponownie</button>';
+    document.getElementById("rt").onclick=start;
+  });
+ }
+ function start(){var c=get("licCode");if(c)check(c);else form()}
+ start();
+})();
+</script>
+</body>
+</html>
