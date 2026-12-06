@@ -50,19 +50,41 @@ button.sec{background:#2b3644;color:#e8edf2}
  function wait(t){box.innerHTML=head+'<div class="spin"></div><div class="msg" style="text-align:center">'+esc(t)+'</div>'}
  function offline(){box.innerHTML=head+'<div class="msg err">Brak połączenia z internetem. Poradnik wymaga internetu przy każdym uruchomieniu.</div><button id="rt">Spróbuj ponownie</button><button class="sec" id="ch">Zmień kod</button>';document.getElementById("rt").onclick=start;document.getElementById("ch").onclick=function(){form()}}
  function b64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+ // ---- klucz urządzenia (RSA-OAEP 2048): klucz prywatny powstaje na tym urządzeniu i nie da się go wyeksportować
+ var ALG={name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"};
+ function u2b(u){var s="",a=new Uint8Array(u);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s)}
+ function idb(){return new Promise(function(ok,er){try{var r=indexedDB.open("ecu-lic",1);r.onupgradeneeded=function(){r.result.createObjectStore("k")};r.onsuccess=function(){ok(r.result)};r.onerror=function(){er(r.error)}}catch(e){er(e)}})}
+ function idbGet(db){return new Promise(function(ok,er){var q=db.transaction("k","readonly").objectStore("k").get("kp");q.onsuccess=function(){ok(q.result)};q.onerror=function(){er(q.error)}})}
+ function idbPut(db,v){return new Promise(function(ok,er){var t=db.transaction("k","readwrite");t.objectStore("k").put(v,"kp");t.oncomplete=function(){ok()};t.onerror=function(){er(t.error)}})}
+ function devKeyLS(){ // zapasowo, gdy brak IndexedDB
+  var j=get("devKey");
+  if(j){j=JSON.parse(j);return Promise.all([crypto.subtle.importKey("jwk",j.pr,{name:"RSA-OAEP",hash:"SHA-256"},false,["unwrapKey"]),crypto.subtle.importKey("jwk",j.pu,{name:"RSA-OAEP",hash:"SHA-256"},true,["wrapKey"])]).then(function(a){return{privateKey:a[0],publicKey:a[1]}})}
+  return crypto.subtle.generateKey(ALG,true,["wrapKey","unwrapKey"]).then(function(kp){return Promise.all([crypto.subtle.exportKey("jwk",kp.privateKey),crypto.subtle.exportKey("jwk",kp.publicKey)]).then(function(a){set("devKey",JSON.stringify({pr:a[0],pu:a[1]}));return kp})})
+ }
+ var KP=null;
+ function devKey(){
+  if(KP)return Promise.resolve(KP);
+  return idb().then(function(db){return idbGet(db).then(function(kp){if(kp&&kp.privateKey)return kp;
+    return crypto.subtle.generateKey(ALG,false,["wrapKey","unwrapKey"]).then(function(n){return idbPut(db,n).then(function(){return idbGet(db)})})})})
+  .catch(function(){return devKeyLS()})
+  .then(function(kp){KP=kp;return kp});
+ }
+ function pubB64(kp){return crypto.subtle.exportKey("spki",kp.publicKey).then(u2b)}
  function check(code){
   var d=dev();
   if(!d){box.innerHTML=head+'<div class="msg err">Nie udało się utworzyć identyfikatora urządzenia. Wyłącz tryb prywatny Safari i spróbuj ponownie.</div>';return}
   if(LIC_URL.indexOf("http")!==0){box.innerHTML=head+'<div class="msg err">Brak adresu serwera licencji.</div>';return}
   wait("Sprawdzanie licencji…");
-  fetch(LIC_URL+"?code="+encodeURIComponent(code)+"&dev="+encodeURIComponent(d)+"&t="+Date.now(),{cache:"no-store"})
-  .then(function(r){return r.json()},function(){throw "net"})
+  var KPR;
+  devKey().then(function(kp){KPR=kp;return pubB64(kp)},function(){throw new Error("brak klucza urządzenia")})
+  .then(function(pub){return fetch(LIC_URL+"?v=2&code="+encodeURIComponent(code)+"&dev="+encodeURIComponent(d)+"&pub="+encodeURIComponent(pub)+"&t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()},function(){throw "net"})})
   .then(function(j){
     if(!j||!j.ok){var bad=j&&/Nieprawid/.test(j.r||"");if(bad)set("licCode",null);form((j&&j.r)||"Licencja nieważna.",true);return}
     wait("Licencja: "+j.name+" – pobieranie poradnika…");
     return fetch(ENC_URL+"?t="+Date.now(),{cache:"no-store"}).then(function(r){if(!r.ok)throw "net";return r.text()},function(){throw "net"}).then(function(t){
       var all=b64(t.trim()),iv=all.slice(0,12),ct=all.slice(12);
-      return crypto.subtle.importKey("raw",b64(j.key),"AES-GCM",false,["decrypt"]).then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:iv},k,ct)})
+      if(!j.wk)throw new Error("serwer bez klucza urządzenia");
+      return crypto.subtle.unwrapKey("raw",b64(j.wk),KPR.privateKey,{name:"RSA-OAEP"},{name:"AES-GCM"},false,["decrypt"]).then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:iv},k,ct)})
       .then(function(buf){return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text()})
       .then(function(html){
         var inj='<script>window.APP=1;window.LIC='+JSON.stringify({name:j.name,exp:j.exp}).replace(/</g,"\\u003c")+';<\/script>';
