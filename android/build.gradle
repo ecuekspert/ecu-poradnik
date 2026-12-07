@@ -1,1 +1,22 @@
-plugins { id 'com.android.application' version '8.5.2' apply false }
+plugins { id 'com.android.application' }
+android {
+    namespace 'pl.ecuekspert.poradnik'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'pl.ecuekspert.poradnik'
+        minSdk 24
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName '6.5'
+    }
+    signingConfigs {
+        release {
+            storeFile file('ecu.keystore')
+            storePassword System.getenv('KEYSTORE_PASS')
+            keyAlias 'ecu'
+            keyPassword System.getenv('KEYSTORE_PASS')
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
