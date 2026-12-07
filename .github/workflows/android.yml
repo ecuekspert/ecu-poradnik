@@ -22,15 +22,16 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then echo "BRAK SEKRETU KEYSTORE_B64"; exit 1; fi
-          echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > android/app/ecu.keystore
-          ls -la android/app/ecu.keystore
+          if [ -z "$KEYSTORE_B64" ]; then echo "BRAK SEKRETU KEYSTORE_B64 – dodaj go w Settings > Secrets and variables > Actions"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > android/app/ecu.keystore
       - name: Ekran licencji do aplikacji
-        run: |
-          mkdir -p android/app/src/main/assets
-          cp start.html android/app/src/main/assets/start.html
+        run: cp start.html android/app/src/main/assets/start.html
       - name: Buduj
-        run: cd android && gradle assembleRelease --no-daemon
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KEYSTORE_PASS" ]; then echo "BRAK SEKRETU KEYSTORE_PASS – dodaj go w Settings > Secrets and variables > Actions"; exit 1; fi
+          cd android && gradle assembleRelease --no-daemon
       - name: Nazwij plik
         run: cp android/app/build/outputs/apk/release/app-release.apk ECU-Ekspert-Poradnik.apk
       - uses: actions/upload-artifact@v4
