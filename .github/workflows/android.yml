@@ -23,7 +23,7 @@ jobs:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then echo "BRAK SEKRETU KEYSTORE_B64 – dodaj go w Settings > Secrets and variables > Actions"; exit 1; fi
-          echo "$KEYSTORE_B64" | base64 -d > android/app/ecu.keystore
+          printf %s "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > android/app/ecu.keystore
       - name: Ekran licencji do aplikacji
         run: mkdir -p android/app/src/main/assets && cp start.html android/app/src/main/assets/start.html
       - name: Buduj
@@ -31,6 +31,9 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
           if [ -z "$KEYSTORE_PASS" ]; then echo "BRAK SEKRETU KEYSTORE_PASS – dodaj go w Settings > Secrets and variables > Actions"; exit 1; fi
+          export KEYSTORE_PASS="$(printf %s "$KEYSTORE_PASS" | tr -d '\r\n ')"
+          echo "Odcisk pliku klucza: $(sha256sum android/app/ecu.keystore | cut -c1-12) (nowy klucz: bc329bcd7bd3)"
+          if ! keytool -list -keystore android/app/ecu.keystore -storepass "$KEYSTORE_PASS" >/dev/null 2>&1; then echo "HASŁO NIE PASUJE DO PLIKU KLUCZA – wklej ponownie oba sekrety: KEYSTORE_B64 i KEYSTORE_PASS"; exit 1; fi
           cd android && gradle assembleRelease --no-daemon
       - name: Nazwij plik
         run: cp android/app/build/outputs/apk/release/app-release.apk ECU-Ekspert-Poradnik.apk
