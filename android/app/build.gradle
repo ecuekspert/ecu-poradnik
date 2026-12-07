@@ -7,14 +7,14 @@ android {
         minSdk 24
         targetSdk 34
         versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
-        versionName '5.0'
+        versionName '6.5'
     }
     signingConfigs {
         release {
             storeFile file('ecu.keystore')
-            storePassword 'EcuEkspert2026'
+            storePassword System.getenv('KEYSTORE_PASS')
             keyAlias 'ecu'
-            keyPassword 'EcuEkspert2026'
+            keyPassword System.getenv('KEYSTORE_PASS')
         }
     }
     buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
